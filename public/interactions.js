@@ -83,4 +83,16 @@ const header=$('.header');let ticking=false;window.addEventListener('scroll',()=
 $('#search-form').addEventListener('submit',()=>close());
 // Calendar prices are no longer loaded in advance (route chosen, hover or focus): each month is a
 // paid search at the flight provider, so they load when the customer opens the calendar.
-{const wanted=(new URLSearchParams(location.search).get('destino')||'').toUpperCase();if(/^[A-Z]{3}$/.test(wanted))chooseDestination(wanted)}
+// Back on the home page after a search: the form opens with the last search (saved by the results page),
+// unless a link chooses the destination (?destino=). Dates already past are left as they are.
+function restoreLastSearch(){let s;try{s=JSON.parse(localStorage.getItem('dot-last-search')||'null')}catch{return}if(!s||!(s.at>Date.now()-30*86400000)||!s.origin||!s.destination||s.origin===s.destination)return;
+ // An airport outside the popular list waits for the full catalogue; nothing is changed if the customer already chose a destination.
+ if($('#destination').value)return;const known=code=>airportFor(code)||cityGroup(code)||isCountry(code);if(!known(s.origin)||!known(s.destination)){if(!airportsLoaded)airportsReady.then(restoreLastSearch);return}
+ for(const [id,code] of [['origin',s.origin],['destination',s.destination]]){ensureOption($('#'+id),code);$('#'+id).value=code}syncCities();
+ const today=new Date().toISOString().slice(0,10),valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&d>=today&&d<=maxISO;
+ const oneway=!s.returnDate;document.querySelector(`[data-trip="${oneway?'oneway':'return'}"]`)?.click();
+ if(valid(s.departureDate)){const dep=$('#departure');dep.value=s.departureDate;dep.dispatchEvent(new Event('change'));if(!oneway&&valid(s.returnDate)&&s.returnDate>=s.departureDate)$('#return').value=s.returnDate;syncDates()}
+ const adults=Number(s.passengers);if(Number.isInteger(adults)&&adults>=1&&adults<=4)ps.value=String(adults);
+ const children=Number(s.children);if(Number.isInteger(children)&&children>=0&&children<=3)kids.value=String(children);
+ if(Object.hasOwn(CABIN_LABEL,s.cabin))cabinField.value=s.cabin;syncPassengers()}
+{const wanted=(new URLSearchParams(location.search).get('destino')||'').toUpperCase();if(/^[A-Z]{3}$/.test(wanted))chooseDestination(wanted);else restoreLastSearch()}
