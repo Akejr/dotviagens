@@ -8,7 +8,7 @@
 //   from 2 500 000 Kz: 8 %   from 1 000 000 Kz: 6 %   below 1 000 000 Kz: 5 %
 // Rates are in basis points (500 = 5 %). The discount is rounded down to the kwanza.
 
-export const ENABLED = true;
+export const ENABLED = false;
 const LABEL = 'Black Friday';
 const TIERS = [
   { from: 2500000, bp: 800 },
