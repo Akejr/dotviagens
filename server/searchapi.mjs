@@ -4,6 +4,7 @@
 // the pause after a quota error and the price alerts work the same with both providers.
 
 import { placeId, calendarId, severalAirports, airportsPerSide } from './places.mjs';
+import { PRICE_CURRENCY } from './currency.mjs';
 
 const BASE = 'https://www.searchapi.io/api/v1/search';
 const DAY_MS = 86400000;
@@ -47,7 +48,7 @@ const noFlights = data => typeof data?.error === 'string' && /(hasn.t returned|d
 // Never log this URL: it carries the api_key.
 function requestUrl(env, params) {
   const target = new URL(BASE);
-  target.search = new URLSearchParams({ travel_class: 'economy', ...params, currency: 'BRL', hl: 'pt', gl: 'pt', api_key: env.SEARCHAPI_KEY }).toString();
+  target.search = new URLSearchParams({ travel_class: 'economy', ...params, currency: PRICE_CURRENCY, hl: 'pt', gl: 'pt', api_key: env.SEARCHAPI_KEY }).toString();
   return target;
 }
 

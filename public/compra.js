@@ -7,7 +7,8 @@ import { airlineMark, airlineNames, legTimeline } from './itinerary-ui.js';
 import { bookingLink, bookingMessage, whatsappLink } from './whatsapp.js';
 
 const $ = selector => document.querySelector(selector);
-const STORE_KEY = 'dot-checkout-v1';
+// v2: offers in euros (a v1 trip was searched in reais).
+const STORE_KEY = 'dot-checkout-v2';
 const POLL_MS = 3000;
 const POLL_LIMIT_MS = 6 * 60 * 1000;
 const STEPS = [['review', 'Revisão'], ['contact', 'Contacto'], ['passengers', 'Passageiros'], ['payment', 'Pagamento']];

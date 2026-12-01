@@ -1,11 +1,12 @@
-// Daily exchange rate set by the admin: 1 BRL = rate Kz.
-// Search prices stay in BRL internally. Final price = BRL x rate (rounded up to the
+// Daily exchange rate set by the admin: 1 unit of PRICE_CURRENCY (server/currency.mjs, the euro since Dec 2026)
+// = rate Kz. Search prices stay in that currency internally. Final price = price x rate (rounded up to the
 // kwanza) + DOT service fee (markup in basis points of that value, rounded up).
 // The fee is set in the admin (Câmbio e preço) and stored in app_settings.markup_bp.
 
 import { json } from './http.mjs';
 import { db, hasSupabase } from './supabase.mjs';
 import { promoInfo } from './promo.mjs';
+import { PRICE_CURRENCY, currencySince, forgetCurrency } from './currency.mjs';
 
 // Fee used until the admin sets one (and if the setting cannot be read): 1100 bp = 11%.
 export const DEFAULT_MARKUP_BP = 1100;
@@ -20,7 +21,9 @@ let markupCache = null;
 export async function currentRate(env, deps = {}, { fresh = false } = {}) {
   if (!hasSupabase(env)) return null;
   if (!fresh && cache && cache.until > Date.now()) return cache.value;
-  const row = await db(env, deps.fetcher).one('exchange_rates', { select: 'rate,effective_date,created_at', order: 'created_at.desc' });
+  // Only a câmbio registered after the switch to PRICE_CURRENCY counts (the older ones were per real).
+  const since = await currencySince(env, deps, { fresh });
+  const row = since ? await db(env, deps.fetcher).one('exchange_rates', { select: 'rate,effective_date,created_at', created_at: `gte.${since}`, order: 'created_at.desc' }) : null;
   const value = row ? { rate: Number(row.rate), effectiveDate: row.effective_date, updatedAt: row.created_at } : null;
   cache = { value, until: Date.now() + CACHE_MS };
   return value;
@@ -47,6 +50,7 @@ export async function currentMarkup(env, deps = {}, { fresh = false } = {}) {
 }
 
 export const forgetRate = () => {
+  forgetCurrency();
   cache = null;
   markupCache = null;
 };
@@ -69,12 +73,15 @@ export function priceAoa(brl, rate, markupBp = DEFAULT_MARKUP_BP) {
 export const luandaToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Luanda' }).format(new Date());
 
 export async function rateEndpoint(request, env, ctx, deps) {
-  const [value, markup] = await Promise.all([
+  const [value, markup, since] = await Promise.all([
     currentRate(env, deps).catch(() => null),
     currentMarkup(env, deps).catch(() => ({ markupBp: DEFAULT_MARKUP_BP })),
+    currencySince(env, deps).catch(() => null),
   ]);
   return json({
-    base: 'BRL',
+    base: PRICE_CURRENCY,
+    // From when prices are in ase (the admin shows older searches in reais).
+    currencySince: since,
     quote: 'AOA',
     rate: value?.rate ?? null,
     markupBp: markup.markupBp,

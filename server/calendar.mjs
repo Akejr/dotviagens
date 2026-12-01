@@ -1,5 +1,5 @@
 // Indicative price per day for the date pickers (Google Flights Calendar via SearchApi, or SerpApi).
-// SerpApi: one provider call per month view; SearchApi round trips: 3 parts. Memoised 30 minutes. Prices stay in BRL:
+// SerpApi: one provider call per month view; SearchApi round trips: 3 parts. Memoised 30 minutes. Prices stay in PRICE_CURRENCY:
 // the browser applies the câmbio do dia and the DOT fee, like every other price.
 
 import { isPlace, isGroup, airportsOf, calendarId, airportsPerSide } from './places.mjs';
@@ -8,6 +8,7 @@ import { noResults, CABINS } from './flights.mjs';
 import { db, hasSupabase } from './supabase.mjs';
 import { pausedUntil, pauseProvider, pauseMessage } from './provider.mjs';
 import { searchApiOn, searchApiCalendar, calendarParts, CALENDAR_TIMEOUT_MS } from './searchapi.mjs';
+import { PRICE_CURRENCY, currencySince, notBefore } from './currency.mjs';
 
 const DAY_MS = 86400000;
 const MAX_AHEAD_DAYS = 330;
@@ -127,7 +128,7 @@ async function fetchPrices(env, q, key, fetcher, hooks, onLimit = () => 0) {
     ...(q.tripDays ? { round_trip_days: String(q.tripDays) } : {}),
     travel_class: CABINS[q.cabin || 'economy'].serp,
     adults: String(q.passengers),
-    currency: 'BRL',
+    currency: PRICE_CURRENCY,
     hl: 'pt',
     gl: 'pt',
   }).toString();
@@ -187,14 +188,15 @@ function shareLater(env, ctx, deps, key, prices) {
 const cacheKey = q => {
   const take = airportsPerSide(q.origin, q.destination);
   // Economy keeps the keys it always had; another class adds its name.
-  return [calendarId(q.origin, take), calendarId(q.destination, take), q.passengers, q.type, q.start, q.end, q.fixedOutbound || '', q.tripDays || '', ...(q.cabin && q.cabin !== 'economy' ? [q.cabin] : [])].join('|');
+  // The currency is in the key (not for BRL, the keys it always had): months in another currency are never reused.
+  return [...(PRICE_CURRENCY === 'BRL' ? [] : [PRICE_CURRENCY]), calendarId(q.origin, take), calendarId(q.destination, take), q.passengers, q.type, q.start, q.end, q.fixedOutbound || '', q.tripDays || '', ...(q.cabin && q.cabin !== 'economy' ? [q.cabin] : [])].join('|');
 };
 
 export async function handleCalendar(request, env, ctx, deps, hooks = {}) {
   assertSameOrigin(request);
   const q = validateCalendar(await readJson(request, 2000));
   const answer = (prices, cached, extra = {}) => json({
-    currency: 'BRL',
+    currency: PRICE_CURRENCY,
     type: q.type,
     month: q.month,
     start: q.start,
@@ -265,7 +267,8 @@ export async function withRealPrices(env, deps, q, prices) {
       // Prices per adult of the same class: searches with children are left out.
       children: 'eq.0',
       cabin: `eq.${q.cabin || 'economy'}`,
-      created_at: `gte.${new Date(Date.now() - SHARED_TTL_MS).toISOString()}`,
+      // Only searches priced in the current currency (server/currency.mjs).
+      created_at: `gte.${notBefore(new Date(Date.now() - SHARED_TTL_MS).toISOString(), await currencySince(env, deps))}`,
       ...(q.type === 'oneway' ? { return_date: 'is.null' } : { return_date: 'not.is.null' }),
       ...(q.fixedOutbound ? { departure_date: `eq.${q.fixedOutbound}`, and: range('return_date', q.start, q.end) } : { and: range('departure_date', q.start, q.end) }),
       limit: 500,

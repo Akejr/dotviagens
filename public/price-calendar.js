@@ -5,7 +5,8 @@
 import { totalKz, totalBrl } from './flight-model.js';
 
 // Indicative prices: kept 3 hours in this browser (the server keeps a shared copy for 6 hours).
-const CACHE_KEY = 'dot-calendar-v2';
+// v3: prices in euros (v2 held reais).
+const CACHE_KEY = 'dot-calendar-v3';
 const TTL = 3 * 60 * 60 * 1000;
 // Default DOT fee of the server (DEFAULT_MARKUP_BP; the panel can change it): only used if /api/rate cannot be read.
 const FALLBACK_MARKUP_BP = 1100;
@@ -27,10 +28,11 @@ const monthText = new Intl.DateTimeFormat('pt-PT', { month: 'long', year: 'numer
 const longDay = new Intl.DateTimeFormat('pt-PT', { dateStyle: 'full' });
 const oneDecimal = new Intl.NumberFormat('pt-AO', { maximumFractionDigits: 1 });
 const kzFull = new Intl.NumberFormat('pt-AO', { style: 'currency', currency: 'AOA', maximumFractionDigits: 0 });
-const brlFull = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const brlFull = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' });
 
 try {
   localStorage.removeItem('dot-calendar-v1');
+  localStorage.removeItem('dot-calendar-v2');
   sessionStorage.removeItem('dot-calendar-v1');
   for (const [key, value] of JSON.parse(localStorage.getItem(CACHE_KEY) || '[]')) if (value.until > Date.now()) memory.set(key, value);
 } catch {
@@ -101,7 +103,7 @@ function knownPrices(query, month) {
   const found = new Map();
   let saved = [];
   try {
-    saved = JSON.parse(sessionStorage.getItem('dot-flight-cache-v3') || '[]');
+    saved = JSON.parse(sessionStorage.getItem('dot-flight-cache-v4') || '[]');
   } catch {
     return found;
   }
@@ -193,7 +195,7 @@ export function prefetchMonth(query, month) {
   loadPricing();
 }
 
-// Compact price for the calendar cells: "953 mil", "2,6 M" (kwanzas) or "R$ 4,5 mil".
+// Compact price for the calendar cells: "953 mil", "2,6 M" (kwanzas) or "4,5 mil €".
 export function shortPrice(brl, pricing) {
   if (pricing?.rate) {
     const kz = totalKz(brl, pricing.rate, pricing.markupBp);
@@ -202,7 +204,7 @@ export function shortPrice(brl, pricing) {
     return String(kz);
   }
   const value = totalBrl(brl, pricing?.markupBp ?? FALLBACK_MARKUP_BP);
-  return value >= 1000 ? `R$ ${oneDecimal.format(value / 1000)} mil` : `R$ ${Math.round(value)}`;
+  return value >= 1000 ? `${oneDecimal.format(value / 1000)} mil €` : `${Math.round(value)} €`;
 }
 
 const fullPrice = (brl, pricing) => (pricing?.rate

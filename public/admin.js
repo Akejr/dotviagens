@@ -2,7 +2,7 @@
 // every 3 s the panel asks /api/admin/live what changed and reloads only the screen
 // whose data changed (deferred while a dialog or a form field is in use).
 
-import { api, auth, esc, formatKz, formatBrl, formatDate, formatDateTime, formatPhone, duration } from './api.js';
+import { api, auth, esc, formatKz, formatBrl, formatEur, formatDate, formatDateTime, formatPhone, duration } from './api.js';
 import { icon } from './icons.js';
 import { mountOtp } from './otp-widget.js';
 import { countryName } from './countries.js';
@@ -124,8 +124,11 @@ function ago(iso) {
   if (abs < 86400) return relative.format(Math.round(seconds / 3600), 'hour');
   return relative.format(Math.round(seconds / 86400), 'day');
 }
-// Search prices are stored in BRL: the admin sees them exactly as the customer did (câmbio + taxa DOT).
-const priceText = brl => (brl == null ? '—' : rate?.rate ? formatKz(totalKz(brl, rate.rate, markupBp)) : formatBrl(totalBrl(brl, markupBp)));
+// Search prices are stored in euros (in reais before currencySince, Dec 2026): the admin sees them as the customer did
+// (câmbio + taxa DOT). A search from before the switch shows its price in reais, as it was found.
+let currencySince = null;
+const inReais = at => Boolean(at && (!currencySince || at < currencySince));
+const priceText = (value, at = null) => (value == null ? '—' : inReais(at) ? `${formatBrl(value)} (antes do euro)` : rate?.rate ? formatKz(totalKz(value, rate.rate, markupBp)) : formatEur(totalBrl(value, markupBp)));
 const statusBadge = status => `<span class="badge ${esc(status)}">${esc(STATUS[status] || status)}</span>`;
 const plural = (n, one, many) => `${fmtNumber(n)} ${Number(n) === 1 ? one : many}`;
 const hIcon = glyph => `<span class="h-icon">${icon(glyph, 17)}</span>`;
@@ -489,11 +492,11 @@ function integrationList(state, sms) {
 function rateCard(current, today) {
   if (!current) {
     return `<div class="admin-card rate-card"><div class="card-head"><div><h2>${hIcon('coins')} Câmbio do dia</h2><p>Ainda não definido</p></div><a class="btn-sm" href="#rates">Definir</a></div>
-      <div class="notice">${icon('alert', 18)}<div>Sem câmbio, os preços aparecem em reais e as compras ficam bloqueadas.</div></div></div>`;
+      <div class="notice">${icon('alert', 18)}<div>Sem câmbio, os preços aparecem em euros e as compras ficam bloqueadas.</div></div></div>`;
   }
   return `<div class="admin-card rate-card"><div class="card-head"><div><h2>${hIcon('coins')} Câmbio do dia</h2><p>Em vigor desde ${esc(formatDate(current.effectiveDate))}</p></div><a class="btn-sm" href="#rates">Actualizar</a></div>
-    <div class="rate-big">1 R$ = ${fmtRate(current.rate)} Kz</div>
-    <div class="rate-meta"><div><small>Taxa DOT</small><strong>${pct(markupBp)}</strong></div><div><small>R$ 1.000 ao cliente</small><strong>${formatKz(totalKz(1000, current.rate, markupBp))}</strong></div></div>
+    <div class="rate-big">1 € = ${fmtRate(current.rate)} Kz</div>
+    <div class="rate-meta"><div><small>Taxa DOT</small><strong>${pct(markupBp)}</strong></div><div><small>1 000 € ao cliente</small><strong>${formatKz(totalKz(1000, current.rate, markupBp))}</strong></div></div>
     ${current.effectiveDate !== today ? `<div class="notice">${icon('alert', 18)}<div>O câmbio não foi actualizado hoje. Os preços continuam a usar este valor.</div></div>` : ''}</div>`;
 }
 
@@ -549,7 +552,7 @@ function bindResume() {
 // Journeys: one customer search with the dates and returns it consulted.
 const tripDates = j => `${shortDay(j.departure_date)}${j.return_date ? ` — ${shortDay(j.return_date)}` : ' · só ida'}`;
 const bestBrl = j => j.outbound_min_brl ?? j.view_min_brl ?? j.return_min_brl ?? j.other_min_brl;
-const priceFrom = j => (bestBrl(j) == null ? (j.last_status === 'error' ? 'Erro do fornecedor' : 'Sem voos') : `desde ${priceText(bestBrl(j))}`);
+const priceFrom = j => (bestBrl(j) == null ? (j.last_status === 'error' ? 'Erro do fornecedor' : 'Sem voos') : `desde ${priceText(bestBrl(j), j.started_at)}`);
 const whoText = j => (j.customer ? j.customer.name || formatPhone(j.customer.phone) : `Visitante ${String(j.visitor || '').slice(0, 6)}`);
 // Where the search was made: city and country from the IP (Vercel/Cloudflare geolocation), approximate.
 const placeOf = j => {
@@ -582,7 +585,7 @@ async function overviewView(params, ctx) {
       <div class="hero-chips">
         ${s.awaiting_ticket ? `<a class="hero-chip warn" href="#bookings?status=paid">${icon('plane', 15)} ${plural(s.awaiting_ticket, 'bilhete por emitir', 'bilhetes por emitir')}</a>` : `<span class="hero-chip">${icon('checkCircle', 15)} Sem bilhetes por emitir</span>`}
         ${s.needs_review ? `<a class="hero-chip warn" href="#bookings?status=review">${icon('alert', 15)} ${plural(s.needs_review, 'pagamento para rever', 'pagamentos para rever')}</a>` : ''}
-        <a class="hero-chip" href="#rates">${icon('coins', 15)} ${data.rate ? `1 R$ = ${fmtRate(data.rate.rate)} Kz` : 'Câmbio por definir'}</a>
+        <a class="hero-chip" href="#rates">${icon('coins', 15)} ${data.rate ? `1 € = ${fmtRate(data.rate.rate)} Kz` : 'Câmbio por definir'}</a>
       </div></div>
       <div class="hero-stats"><div><small>Vendas hoje</small><strong>${formatKz(s.revenue_today)}</strong><span>${formatKz(s.revenue_30d)} em 30 dias</span></div>
         <div><small>Lucro hoje</small><strong>${formatKz(s.profit_today)}</strong><span>${formatKz(s.profit_30d)} em 30 dias</span></div></div></section>
@@ -614,16 +617,18 @@ async function ratesView(params, ctx) {
   const data = await api('/api/admin/rates');
   if (stale(ctx)) return;
   markupBp = data.pricing?.markupBp ?? markupBp;
-  const current = data.rows[0];
+  currencySince = data.currencySince ?? currencySince;
+  // The câmbio in use: the latest one registered in euros (the older ones were per real).
+  const current = data.rows.find(row => row.currency === 'EUR');
   if (current) rate = { rate: Number(current.rate), effectiveDate: current.effective_date };
   const fee = data.pricing || {};
   const feeChange = fee.editor?.name
     ? `alterada a ${esc(formatDateTime(fee.updatedAt))} por ${esc(fee.editor.name)}`
     : 'valor inicial do sistema';
   view().innerHTML = `<div class="admin-grid"><div><div class="admin-card"><h2>${hIcon('coins')} Definir o câmbio</h2>
-      <p>Os preços da pesquisa chegam em reais (BRL). O cliente vê o valor convertido a este câmbio (arredondado para cima ao kwanza) mais a taxa DOT de ${pct(markupBp)}, num único preço final.</p>
+      <p>Os preços da pesquisa chegam em euros (EUR). O cliente vê o valor convertido a este câmbio (arredondado para cima ao kwanza) mais a taxa DOT de ${pct(markupBp)}, num único preço final.</p>
       <form id="rate-form" novalidate><div class="form-grid">
-        <label class="form-field"><span>1 real brasileiro (R$) vale, em kwanzas</span><input name="rate" inputmode="decimal" required placeholder="Ex.: 165,50" value="${current ? esc(String(current.rate).replace('.', ',')) : ''}"></label>
+        <label class="form-field"><span>1 euro (€) vale, em kwanzas</span><input name="rate" inputmode="decimal" required placeholder="Ex.: 1385" value="${current ? esc(String(current.rate).replace('.', ',')) : ''}"></label>
         <label class="form-field"><span>Data de referência</span><input name="effectiveDate" type="date" value="${esc(data.today)}"></label>
         <label class="form-field span-2"><span>Nota (opcional)</span><input name="note" maxlength="140" placeholder="Ex.: BNA, câmbio do dia"></label></div>
         <div class="price-preview" id="rate-preview" aria-live="polite"></div>
@@ -638,12 +643,12 @@ async function ratesView(params, ctx) {
           <div class="form-actions"><span class="muted">De 0% a ${MAX_MARKUP_PERCENT}%. Cada alteração fica na auditoria.</span><button class="primary" type="submit">${icon('check', 16)} Guardar taxa</button></div></form></div></div>
     <div>${rateCard(current ? { rate: current.rate, effectiveDate: current.effective_date } : null, data.today)}
       <div class="admin-card"><h2>${hIcon('info')} Como se calcula o preço</h2><ol class="formula">
-        <li><b>Voo em reais</b><span>O preço devolvido pela pesquisa (Google Flights, via ${esc(searchProvider)}).</span></li>
+        <li><b>Voo em euros</b><span>O preço devolvido pela pesquisa (Google Flights, via ${esc(searchProvider)}).</span></li>
         <li><b>× câmbio do dia</b><span>Arredondado para cima ao kwanza.</span></li>
         <li><b>+ taxa DOT de ${pct(markupBp)}</b><span>Calculada sobre o valor convertido.</span></li>
         <li><b>= preço ao cliente</b><span>Um só valor, sem a taxa à parte. É o que a Wiza cobra e o que o Vero factura.</span></li></ol></div></div></div>
     <div class="admin-card"><h2>${hIcon('list')} Histórico</h2><p>Cada alteração fica registada com o autor.</p>
-    ${table('<th>Registado em</th><th>Data de referência</th><th class="num">1 R$ =</th><th>Nota</th><th>Por</th>', data.rows.map(row => `<tr><td>${esc(formatDateTime(row.created_at))}</td><td>${esc(formatDate(row.effective_date))}</td><td class="num"><strong>${fmtRate(row.rate)} Kz</strong></td><td>${esc(row.note || '—')}</td><td>${esc(row.creator?.name || '—')}<small>${esc(formatPhone(row.creator?.phone))}</small></td></tr>`).join(''), 'Ainda não há câmbios registados.')}</div>`;
+    ${table('<th>Registado em</th><th>Data de referência</th><th class="num">Câmbio</th><th>Nota</th><th>Por</th>', data.rows.map(row => `<tr><td>${esc(formatDateTime(row.created_at))}</td><td>${esc(formatDate(row.effective_date))}</td><td class="num"><strong>1 ${row.currency === 'EUR' ? '€' : 'R$'} = ${fmtRate(row.rate)} Kz</strong></td><td>${esc(row.note || '—')}</td><td>${esc(row.creator?.name || '—')}<small>${esc(formatPhone(row.creator?.phone))}</small></td></tr>`).join(''), 'Ainda não há câmbios registados.')}</div>`;
   const form = $('#rate-form');
   const input = form.querySelector('[name=rate]');
   const preview = () => {
@@ -652,9 +657,9 @@ async function ratesView(params, ctx) {
       $('#rate-preview').innerHTML = `<div class="notice-line">${icon('info', 16)}<span>Escreve o valor para ver o exemplo.</span></div>`;
       return;
     }
-    const base = toKz(3500, value);
-    const total = totalKz(3500, value, markupBp);
-    $('#rate-preview').innerHTML = `<div class="preview-row"><span>Voo de R$ 3.500,00 convertido</span><b>${formatKz(base)}</b></div>
+    const base = toKz(1000, value);
+    const total = totalKz(1000, value, markupBp);
+    $('#rate-preview').innerHTML = `<div class="preview-row"><span>Voo de 1 000 € convertido</span><b>${formatKz(base)}</b></div>
       <div class="preview-row"><span>Taxa DOT (${pct(markupBp)})</span><b>+ ${formatKz(total - base)}</b></div>
       <div class="preview-row total"><span>O cliente vê e paga</span><b>${formatKz(total)}</b></div>`;
   };
@@ -703,9 +708,9 @@ async function ratesView(params, ctx) {
       target.innerHTML = `<div class="notice-line">${icon('info', 16)}<span>Define o câmbio para ver o exemplo em kwanzas.</span></div>`;
       return;
     }
-    const base = toKz(3500, rate.rate);
-    const total = totalKz(3500, rate.rate, bp);
-    target.innerHTML = `<div class="preview-row"><span>Voo de R$ 3.500,00 convertido</span><b>${formatKz(base)}</b></div>
+    const base = toKz(1000, rate.rate);
+    const total = totalKz(1000, rate.rate, bp);
+    target.innerHTML = `<div class="preview-row"><span>Voo de 1 000 € convertido</span><b>${formatKz(base)}</b></div>
       <div class="preview-row"><span>Taxa DOT (${pct(bp)})</span><b>+ ${formatKz(total - base)}</b></div>
       <div class="preview-row total"><span>O cliente vê e paga</span><b>${formatKz(total)}</b></div>`;
   };
@@ -774,7 +779,7 @@ function journeyRow(j, index, previous) {
 const callRow = row => `<tr><td class="mono">${esc(timeOf(row.created_at))}</td>
   <td>${esc(KIND[row.kind] || '—')}${row.has_token ? '<small>voltas da ida escolhida</small>' : ''}</td>
   <td>${esc(shortDay(row.departure_date))}${row.return_date ? ` — ${esc(shortDay(row.return_date))}` : ''}</td>
-  <td>${row.status === 'ok' ? `${plural(row.offers_count, 'opção', 'opções')}<small>desde ${esc(priceText(row.min_price_brl))}</small>` : row.status === 'empty' ? 'Sem voos' : `<span class="no-dot">Erro</span><small>${esc(row.error_code || '')}</small>`}</td>
+  <td>${row.status === 'ok' ? `${plural(row.offers_count, 'opção', 'opções')}<small>desde ${esc(priceText(row.min_price_brl, row.created_at))}</small>` : row.status === 'empty' ? 'Sem voos' : `<span class="no-dot">Erro</span><small>${esc(row.error_code || '')}</small>`}</td>
   <td>${row.cached ? '<span class="tag">Cache</span>' : '<span class="tag serp">Pesquisa paga</span>'}</td>
   <td class="num">${row.duration_ms != null ? `${fmtNumber(row.duration_ms)} ms` : '—'}</td></tr>`;
 
@@ -826,7 +831,7 @@ async function searchesView(params, ctx) {
     <div class="admin-card"><div class="card-head"><div><h2>${hIcon('activity')} Feed ao vivo</h2><p>Cada linha é uma pesquisa de um cliente, com as datas de ida e de volta que comparou. Toca numa linha para ver cada consulta. Guardadas 7 dias.</p></div><span class="feed-count">${plural(journeys.length, 'pesquisa', 'pesquisas')}</span></div>
       <div class="journey-list" id="feed">${journeys.length ? journeys.map((j, index) => journeyRow(j, index, previous)).join('') : emptyState('search', 'Ainda não há pesquisas registadas.', 'Abre o site noutra janela e faz uma pesquisa: aparece aqui em segundos.')}</div></div>
     <div class="admin-grid even"><div class="admin-card"><h2>${hIcon('trend')} Rotas mais pesquisadas</h2><p>Últimos 7 dias, com o menor preço visto pelos clientes.</p>
-        ${routes.length ? `<div class="rank-list">${routes.map(item => `<div class="rank"><div><strong>${esc(cityName(item.origin))} → ${esc(cityName(item.destination))}</strong><small>${plural(item.visitors, 'visitante', 'visitantes')}${item.min_price_brl != null ? ` · desde ${esc(priceText(item.min_price_brl))}` : ''}</small></div><b>${fmtNumber(item.n)}</b><span class="bar"><i style="width:${Math.max(6, Math.round((item.n / top) * 100))}%"></i></span></div>`).join('')}</div>` : '<p class="muted">Sem dados ainda.</p>'}</div>
+        ${routes.length ? `<div class="rank-list">${routes.map(item => `<div class="rank"><div><strong>${esc(cityName(item.origin))} → ${esc(cityName(item.destination))}</strong><small>${plural(item.visitors, 'visitante', 'visitantes')}${item.min_price_brl != null && !(currencySince && Date.now() - Date.parse(currencySince) < 7 * 86400000) ? ` · desde ${esc(priceText(item.min_price_brl))}` : ''}</small></div><b>${fmtNumber(item.n)}</b><span class="bar"><i style="width:${Math.max(6, Math.round((item.n / top) * 100))}%"></i></span></div>`).join('')}</div>` : '<p class="muted">Sem dados ainda.</p>'}</div>
       <div class="admin-card"><h2>${hIcon('calendar')} Pesquisas por dia</h2><p>Hora de Luanda.</p><div class="mini-bars">${days.map(day => `<div style="height:${Math.max(6, Math.round((day.n / peak) * 100))}px" title="${esc(formatDate(day.day))}: ${fmtNumber(day.n)}"><b>${fmtNumber(day.n)}</b><span>${esc(shortDay(day.day))}</span></div>`).join('') || '<p class="muted">Sem dados ainda.</p>'}</div></div></div>`;
   $('#feed').onclick = event => {
     const button = event.target.closest('.journey-main');
@@ -1591,6 +1596,8 @@ const airportsReady = loadAirports().then(list => {
 }).catch(() => {});
 
 await Promise.race([airportsReady, new Promise(resolve => setTimeout(resolve, 4000))]);
+// From when search prices are in euros (older searches are shown in reais).
+currencySince = await fetch('/api/rate').then(r => r.json()).then(d => d.currencySince || null).catch(() => null);
 me = await auth.me();
 if (me?.role === 'admin') shell();
 else loginScreen(me ? 'Esta conta não tem acesso de administrador. Entra com um número autorizado.' : '');

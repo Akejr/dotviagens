@@ -1,6 +1,7 @@
 import {isPlace,placeId,isGroup,airportsOf,airportsPerSide} from './places.mjs';
 import {safeLogo,signResult,signedQuery,signOffer} from './offers.mjs';
 import {searchApiOn,searchApiFlightsUrl,adaptFlights} from './searchapi.mjs';
+import {PRICE_CURRENCY} from './currency.mjs';
 const memo=new Map(), pending=new Map();
 // Memory cache of this instance (10 min) inside the 25 min window of the shared cache (hooks.cacheGet):
 // a result is never reused after 25 min, so its offers can still be bought (30 min limit).
@@ -35,7 +36,7 @@ export function validate(q){
 export function normalize(data,cabin='economy'){
  const cabinLabel=(CABINS[cabin]||CABINS.economy).label;
  const rows=[...(data.best_flights||[]),...(data.other_flights||[])];const seen=new Set();
- return rows.filter(o=>Array.isArray(o.flights)&&o.flights.length&&Number.isFinite(o.price)).map((o,i)=>({id:String(i),departureToken:o.departure_token||null,bookingToken:o.booking_token||null,logo:safeLogo(o.airline_logo||o.flights[0]?.airline_logo),airline:[...new Set(o.flights.map(f=>f.airline).filter(Boolean))].join(' / '),segments:o.flights.map(f=>({airline:f.airline||'',logo:safeLogo(f.airline_logo),number:f.flight_number||'',from:f.departure_airport?.id||'',to:f.arrival_airport?.id||'',departure:f.departure_airport?.time||'',arrival:f.arrival_airport?.time||'',duration:f.duration||0})),layovers:(o.layovers||[]).map(l=>({airport:l.id||'',name:l.name||'',duration:l.duration||0,overnight:!!l.overnight})),duration:o.total_duration||0,amount:o.price,currency:'BRL',stops:o.flights.length-1,cabin:cabinLabel})).filter(o=>{const k=JSON.stringify([o.segments,o.amount]);if(seen.has(k))return false;seen.add(k);return true});
+ return rows.filter(o=>Array.isArray(o.flights)&&o.flights.length&&Number.isFinite(o.price)).map((o,i)=>({id:String(i),departureToken:o.departure_token||null,bookingToken:o.booking_token||null,logo:safeLogo(o.airline_logo||o.flights[0]?.airline_logo),airline:[...new Set(o.flights.map(f=>f.airline).filter(Boolean))].join(' / '),segments:o.flights.map(f=>({airline:f.airline||'',logo:safeLogo(f.airline_logo),number:f.flight_number||'',from:f.departure_airport?.id||'',to:f.arrival_airport?.id||'',departure:f.departure_airport?.time||'',arrival:f.arrival_airport?.time||'',duration:f.duration||0})),layovers:(o.layovers||[]).map(l=>({airport:l.id||'',name:l.name||'',duration:l.duration||0,overnight:!!l.overnight})),duration:o.total_duration||0,amount:o.price,currency:PRICE_CURRENCY,stops:o.flights.length-1,cabin:cabinLabel})).filter(o=>{const k=JSON.stringify([o.segments,o.amount]);if(seen.has(k))return false;seen.add(k);return true});
 }
 // SerpApi answers "Success" plus an error string when Google has no flights: that is an empty result, not a failure.
 // SerpApi: "hasn't returned any results"; SearchApi: "didn't return any results".
@@ -59,7 +60,7 @@ async function searchCountry(request,raw,q,env,fetcher,hooks){
  const found=answers.filter(a=>a.status===200&&Array.isArray(a.data?.offers));
  if(!found.length){const failed=answers.find(a=>a.data?.error)||{status:502,data:{error:'Não foi possível contactar o fornecedor de voos. Tenta novamente dentro de momentos.',code:'PROVIDER_UNAVAILABLE'}};return json(failed.data,failed.status)}
  const offers=(await Promise.all(found.map(({data},index)=>Promise.all(data.offers.map(async offer=>{const merged={...offer,id:`${index}-${offer.id}`};return {...merged,sig:env.OFFER_SECRET?await signOffer(env.OFFER_SECRET,data.query,merged,data.searchedAt):offer.sig,query:data.query,searchedAt:data.searchedAt}}))))).flat().sort((a,b)=>a.amount-b.amount);
- return json({demo:false,offers,currency:'BRL',passengers:q.passengers,roundTrip:!!q.returnDate,searchedAt:found.map(a=>a.data.searchedAt).sort()[0],cached:found.every(a=>a.data.cached),query:signedQuery(q),places:found.map(a=>[a.data.query.origin,a.data.query.destination]),age:Math.max(...found.map(a=>Number(a.data.age)||0))});
+ return json({demo:false,offers,currency:PRICE_CURRENCY,passengers:q.passengers,roundTrip:!!q.returnDate,searchedAt:found.map(a=>a.data.searchedAt).sort()[0],cached:found.every(a=>a.data.cached),query:signedQuery(q),places:found.map(a=>[a.data.query.origin,a.data.query.destination]),age:Math.max(...found.map(a=>Number(a.data.age)||0))});
 }
 export async function handleSearch(request,env,fetcher=fetch,hooks={}){
  if(request.method!=='POST')return json({error:'Método não permitido.'},405);
@@ -70,7 +71,8 @@ export async function handleSearch(request,env,fetcher=fetch,hooks={}){
  if(!viaSearchApi&&!env.SERPAPI_KEY)return json({error:'A pesquisa ainda não está configurada.'},503);
  if(!q.departureToken&&(isGroup(q.origin)||isGroup(q.destination))){const merged=await searchCountry(request,raw,q,env,fetcher,hooks);if(merged)return merged}
  const started=Date.now();const report=(result,status,errorCode=null)=>{try{hooks.onSearch?.({q,meta,status,errorCode,cached:!!result?.cached,offers:result?.offers||[],durationMs:Date.now()-started})}catch{}};
- const key=(viaSearchApi?'searchapi|':'')+JSON.stringify(q);const saved=memo.get(key);if(saved&&saved.until>Date.now()){const result=reused(saved.data);report(result,result.offers.length?'ok':'empty');return json(result)}
+ // The currency is in the key: answers in another currency (memory and the shared 25-minute cache) are never reused.
+ const key=(viaSearchApi?'searchapi|':'')+(PRICE_CURRENCY==='BRL'?'':PRICE_CURRENCY+'|')+JSON.stringify(q);const saved=memo.get(key);if(saved&&saved.until>Date.now()){const result=reused(saved.data);report(result,result.offers.length?'ok':'empty');return json(result)}
  if(pending.has(key))return pending.get(key).then(r=>r.clone());
  const task=(async()=>{try{
  // Shared cache: the same search made in the last 25 minutes by any visitor, on any server instance.
@@ -79,12 +81,12 @@ export async function handleSearch(request,env,fetcher=fetch,hooks={}){
  // After a quota error SerpApi is paused for a few minutes on every instance: no call is made.
  const paused=Number(await Promise.resolve(hooks.pausedUntil?.()).catch(()=>0))||0;
  if(paused>Date.now())return json({error:hooks.pauseMessage?.(paused)||PAUSED,code:'PROVIDER_PAUSED',retryAt:new Date(paused).toISOString()},503);
- let url;if(viaSearchApi)url=searchApiFlightsUrl(env,q);else{url=new URL('https://serpapi.com/search.json');url.search=new URLSearchParams({engine:'google_flights',api_key:env.SERPAPI_KEY,departure_id:placeId(q.origin),arrival_id:placeId(q.destination),outbound_date:q.departureDate,...(q.returnDate?{return_date:q.returnDate}:{}),type:q.returnDate?'1':'2',...(q.departureToken?{departure_token:q.departureToken}:{}),adults:String(q.passengers),...(q.children?{children:String(q.children)}:{}),...(q.airlines?{include_airlines:q.airlines}:{}),travel_class:CABINS[q.cabin].serp,stops:String(q.stops),currency:'BRL',hl:'pt',gl:'pt'}).toString()}
+ let url;if(viaSearchApi)url=searchApiFlightsUrl(env,q);else{url=new URL('https://serpapi.com/search.json');url.search=new URLSearchParams({engine:'google_flights',api_key:env.SERPAPI_KEY,departure_id:placeId(q.origin),arrival_id:placeId(q.destination),outbound_date:q.departureDate,...(q.returnDate?{return_date:q.returnDate}:{}),type:q.returnDate?'1':'2',...(q.departureToken?{departure_token:q.departureToken}:{}),adults:String(q.passengers),...(q.children?{children:String(q.children)}:{}),...(q.airlines?{include_airlines:q.airlines}:{}),travel_class:CABINS[q.cabin].serp,stops:String(q.stops),currency:PRICE_CURRENCY,hl:'pt',gl:'pt'}).toString()}
  const response=await fetcher(url,{signal:AbortSignal.timeout(45000)});const raw=await response.json();const data=viaSearchApi?adaptFlights(raw):raw;
  if(response.status===401||response.status===403){report(null,'error','PROVIDER_AUTH');return json({error:`A ${viaSearchApi?'SearchApi':'SerpApi'} recusou a chave de acesso. Confirma a chave no painel do fornecedor.`,code:'PROVIDER_AUTH'},502)}
  if(response.status===429){const until=hooks.onLimit?.();report(null,'error','PROVIDER_LIMIT');return json({error:until&&hooks.pauseMessage?hooks.pauseMessage(until):PAUSED,code:'PROVIDER_LIMIT'},429)}
  if(!response.ok||(data.error&&!noResults(data))){report(null,'error','PROVIDER_ERROR');return json({error:'O fornecedor não conseguiu concluir esta pesquisa. Tenta outras datas ou tenta novamente.',code:'PROVIDER_ERROR'},502)}
- let result={demo:false,offers:normalize(data,q.cabin),currency:'BRL',passengers:q.passengers,roundTrip:!!q.returnDate,searchedAt:new Date().toISOString(),cached:false};
+ let result={demo:false,offers:normalize(data,q.cabin),currency:PRICE_CURRENCY,passengers:q.passengers,roundTrip:!!q.returnDate,searchedAt:new Date().toISOString(),cached:false};
  // Signed offers let checkout trust the price without a new paid search.
  result=env.OFFER_SECRET?await signResult(env.OFFER_SECRET,result,q):{...result,query:signedQuery(q)};
  remember(key,result);report(result,result.offers.length?'ok':'empty');

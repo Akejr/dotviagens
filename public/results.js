@@ -44,8 +44,8 @@ const airlinesOf=o=>[...new Set(o.segments.map(s=>String(s.number||'').split(' '
 const sameFlight=o=>x=>signature(x)===signature(o)&&(!query.returnDate||!!x.departureToken);
 async function loadCabin(o,cabin){const tag=`${o.id}|${cabin}`;if(cabinLoading.has(tag))return;cabinLoading.add(tag);renderOffers();try{const q=classQuery(cabin),k=key(q);if(!cache.get(k)?.data){cache.delete(k);await request(q,'cabin')}const listed=(cache.get(k)?.data?.offers||[]).some(sameFlight(o)),airlines=airlinesOf(o);if(!listed&&airlines){const fq=classQuery(cabin,airlines);if(!cache.get(key(fq))?.data){cache.delete(key(fq));await request(fq,'cabin')}}}catch(err){cache.set(key(classQuery(cabin)),{error:err.message,expires:Date.now()+30000})}finally{cabinLoading.delete(tag);if(stage==='outbound')renderOffers()}}
 let selected=query.departureDate,windowStart,sort='price',airlines=new Set(),direct=params.get('stops')==='1',generation=0,visible=8,stage='outbound',outbound=null,inbound=null,returnData=null,returnError=null,names={},airportNames={},pricing=null,outboundMeta=null,inboundMeta=null;
-// Prices arrive in BRL and are shown as the final price: câmbio do dia + DOT fee, in kwanzas
-// (in reais + fee while no câmbio is set). The fee is never shown on its own.
+// Prices arrive in euros and are shown as the final price: câmbio do dia + DOT fee, in kwanzas
+// (in euros + fee while no câmbio is set). The fee is never shown on its own.
 const kzParts=v=>withPromo(totalKz(v,pricing.rate,pricing.markupBp),pricing.promo);
 const price=v=>pricing?.rate?moneyKz(kzParts(v).final):money(totalBrl(v,pricing?.markupBp||0));
 // Black Friday (server/promo.mjs, bands in pricing.promo; null when the campaign is off): the price before the
@@ -58,7 +58,7 @@ const jid=(()=>{const k='dot-jid:'+[query.origin,query.destination,query.departu
 // its offers can still be bought, which needs at most 30 minutes.
 const cache=new Map(),pending=new Map(),TTL=25*60000;
 const expiryOf=data=>Date.now()+Math.max(60000,TTL-(Number(data?.age)||0));
-try{for(const [k,v]of JSON.parse(sessionStorage.getItem('dot-flight-cache-v3')||'[]'))if(v.expires>Date.now())cache.set(k,v)}catch{}
+try{for(const [k,v]of JSON.parse(sessionStorage.getItem('dot-flight-cache-v4')||'[]'))if(v.expires>Date.now())cache.set(k,v)}catch{}
 const activeDate=()=>stage==='return'?query.returnDate:selected;
 // Round trips keep their length when the departure day changes (the return follows), like the home calendar.
 const tripLength=()=>query.returnDate?Math.max(0,daysBetweenIso(selected,query.returnDate)):0;
@@ -68,7 +68,7 @@ const datePending=new Map();
 const firstDate=()=>stage==='return'?(outbound?.segments.at(-1)?.arrival.slice(0,10)||selected):today;
 function centreDates(){windowStart=add(activeDate(),-2);if(windowStart<firstDate())windowStart=firstDate()}
 
-function saveCache(){while(cache.size>35)cache.delete(cache.keys().next().value);try{sessionStorage.setItem('dot-flight-cache-v3',JSON.stringify([...cache]))}catch{}}
+function saveCache(){while(cache.size>35)cache.delete(cache.keys().next().value);try{sessionStorage.setItem('dot-flight-cache-v4',JSON.stringify([...cache]))}catch{}}
 // Expired entries stay visible (and selectable); only fetch decisions use freshness.
 function entry(d){return cache.get(key(queryFor(d)))||null}
 const fresh=e=>!!e&&e.expires>Date.now();
@@ -210,7 +210,7 @@ $('#load-more').onclick=()=>{visible+=8;renderOffers()};
 // Checkout receives the signed offers exactly as the server returned them.
 function checkoutItinerary(){if(query.returnDate)return inbound&&inboundMeta?.outbound?.offer?{outbound:inboundMeta.outbound,inbound:{offer:inbound,query:inboundMeta.query,searchedAt:inboundMeta.searchedAt}}:null;return outbound&&outboundMeta?{outbound:{offer:outbound,query:outboundMeta.query,searchedAt:outboundMeta.searchedAt},inbound:null}:null}
 function canBuy(){const it=checkoutItinerary();return !!pricing?.rate&&!!it&&!!it.outbound.offer.sig&&(!it.inbound||!!it.inbound.offer.sig)}
-document.addEventListener('click',e=>{if(e.target.closest('#buy-trip')&&canBuy()){try{sessionStorage.setItem('dot-checkout-v1',JSON.stringify({itinerary:checkoutItinerary(),savedAt:Date.now()}))}catch{}location.href='/compra';return}});
+document.addEventListener('click',e=>{if(e.target.closest('#buy-trip')&&canBuy()){try{sessionStorage.setItem('dot-checkout-v2',JSON.stringify({itinerary:checkoutItinerary(),savedAt:Date.now()}))}catch{}location.href='/compra';return}});
 document.addEventListener('click',e=>{const step=e.target.closest('[data-step]');if(step&&!step.disabled)changeStep(step.dataset.step);if(e.target.closest('#download-trip')){const text=`DOT VIAGENS — ITINERÁRIO CONSULTADO\n${travellersText()} · ${CABIN_LABEL[query.cabin]}\n\n`+[outbound,...(inbound?[inbound]:[])].map((o,i)=>`${i?'VOLTA':'IDA'}\n`+o.segments.map(s=>`${s.airline} ${s.number}: ${s.from} ${s.departure} → ${s.to} ${s.arrival}`).join('\n')).join('\n\n')+`\n\nTOTAL: ${price(itineraryTotal(outbound,inbound,!!query.returnDate))}\nNão é um bilhete ou reserva. Preço sujeito a alteração.`;const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='DOT-itinerario.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}});
 // A tap anywhere on a flight card opens or closes its route, not only the small button
 // (the "Seleccionar" button, links and the open route itself are left alone; selecting text too).
@@ -247,7 +247,7 @@ async function openAlert(){
 $('#alert-open')?.addEventListener('click',openAlert);
 $('#alert-dialog')?.addEventListener('click',e=>{const d=e.currentTarget;if(e.target!==d)return;const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()});
 
-function applyCurrency(){const note=$('#fare-note');if(pricing?.rate){note.textContent='Preços finais em kwanzas para todos os passageiros da pesquisa, com taxas incluídas, sujeitos a alteração até ao pagamento. A menor tarifa de cada data corresponde às opções encontradas e aos filtros activos.'}else{note.textContent='Preços em reais (BRL) para todos os passageiros da pesquisa, com taxas incluídas e sujeitos a alteração. A compra em kwanzas fica disponível assim que a DOT definir o câmbio do dia.'}}
+function applyCurrency(){const note=$('#fare-note');if(pricing?.rate){note.textContent='Preços finais em kwanzas para todos os passageiros da pesquisa, com taxas incluídas, sujeitos a alteração até ao pagamento. A menor tarifa de cada data corresponde às opções encontradas e aos filtros activos.'}else{note.textContent='Preços em euros para todos os passageiros da pesquisa, com taxas incluídas e sujeitos a alteração. A compra em kwanzas fica disponível assim que a DOT definir o câmbio do dia.'}}
 stickyHeader('.results-header');
 // City names arrive with the airport catalogue, in the background: the flight search does not wait
 // for it (on a slow phone the catalogue takes seconds). Codes are shown until then.

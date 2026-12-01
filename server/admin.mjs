@@ -8,6 +8,7 @@ import { hasAi, DEFAULT_MODEL } from './ai.mjs';
 import { currentRate, currentMarkup, forgetRate, luandaToday, validMarkup, MAX_MARKUP_BP } from './rates.mjs';
 import { providerAccount, pausedUntil, resumeProvider } from './provider.mjs';
 import { searchApiOn, providerName } from './searchapi.mjs';
+import { currencySince } from './currency.mjs';
 import { hasSms, smsBalance, smsStatus, smsText } from './sms.mjs';
 import { hasWiza } from './wiza.mjs';
 import { hasVero, isVeroSandbox } from './vero.mjs';
@@ -98,15 +99,17 @@ export async function overview(request, env, ctx, deps) {
 
 export async function listRates(request, env, ctx, deps) {
   await requireAdmin(request, env, deps);
-  const [rows, markup] = await Promise.all([
+  const [rows, markup, since] = await Promise.all([
     db(env, deps.fetcher).select('exchange_rates', {
       select: 'id,rate,effective_date,note,created_at,creator:customers(name,phone)',
       order: 'created_at.desc',
       limit: 60,
     }),
     currentMarkup(env, deps, { fresh: true }),
+    currencySince(env, deps, { fresh: true }),
   ]);
-  return json({ rows, today: luandaToday(), pricing: markup });
+  // Rates registered before the switch to euros were per real (server/currency.mjs).
+  return json({ rows: rows.map(row => ({ ...row, currency: since && row.created_at >= since ? 'EUR' : 'BRL' })), today: luandaToday(), pricing: markup, currencySince: since });
 }
 
 // DOT fee on top of the converted price: "11", "11,5" or "12.25" (%), 0% to 50%.
@@ -141,7 +144,7 @@ export async function addRate(request, env, ctx, deps) {
   const session = await requireAdmin(request, env, deps);
   const body = await readJson(request, 2000);
   const rate = Math.round(Number(String(body.rate ?? '').replace(',', '.')) * 10000) / 10000;
-  if (!(rate >= 1 && rate <= 100000)) throw new HttpError(400, 'Indica quantos kwanzas vale 1 real (por exemplo 165,50).', 'INVALID_RATE');
+  if (!(rate >= 1 && rate <= 100000)) throw new HttpError(400, 'Indica quantos kwanzas vale 1 euro (por exemplo 1385).', 'INVALID_RATE');
   const effectiveDate = isoDate(body.effectiveDate) ? body.effectiveDate : luandaToday();
   const note = cleanText(body.note, 140) || null;
   const store = db(env, deps.fetcher);

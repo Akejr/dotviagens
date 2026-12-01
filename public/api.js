@@ -44,6 +44,9 @@ export const esc = value =>
 export const formatKz = value =>
   new Intl.NumberFormat('pt-AO', { style: 'currency', currency: 'AOA', maximumFractionDigits: 0 }).format(Number(value) || 0);
 
+export const formatEur = value =>
+  new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(Number(value) || 0);
+// Searches logged before the switch to euros (Dec 2026) were in reais.
 export const formatBrl = value =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value) || 0);
 

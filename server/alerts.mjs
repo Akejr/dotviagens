@@ -13,6 +13,7 @@ import { isGroup } from './places.mjs';
 import { signOffer, signedQuery } from './offers.mjs';
 import { currentRate, currentMarkup, priceAoa } from './rates.mjs';
 import { withPromo } from './promo.mjs';
+import { PRICE_CURRENCY, currencySince, notBefore } from './currency.mjs';
 import { smsText, ascii } from './sms.mjs';
 import { sendAndRecord } from './notify.mjs';
 import { timingSafeEqual } from './crypto.mjs';
@@ -89,7 +90,7 @@ export async function createAlert(request, env, ctx, deps) {
   }
   if (age > BASELINE_MAX_AGE_MS) throw new HttpError(409, 'Os preços desta pesquisa são antigos. Actualiza a pesquisa e cria o aviso.', 'OFFER_EXPIRED');
   const amount = Number(leg.offer.amount);
-  if (!(amount > 0) || leg.offer.currency !== 'BRL') throw new HttpError(400, 'Volta a pesquisar e tenta criar o aviso novamente.', 'INVALID_OFFER');
+  if (!(amount > 0) || leg.offer.currency !== PRICE_CURRENCY) throw new HttpError(400, 'Volta a pesquisar e tenta criar o aviso novamente.', 'INVALID_OFFER');
 
   const store = db(env, deps.fetcher);
   const prices = await pricing(env, deps);
@@ -114,7 +115,8 @@ export async function createAlert(request, env, ctx, deps) {
     cabin: 'eq.economy',
     has_token: 'is.false',
     status: 'eq.ok',
-    created_at: `gte.${new Date(Date.now() - BASELINE_MAX_AGE_MS).toISOString()}`,
+    // Only rows priced in the current currency (server/currency.mjs).
+    created_at: `gte.${notBefore(new Date(Date.now() - BASELINE_MAX_AGE_MS).toISOString(), await currencySince(env, deps))}`,
     order: 'created_at.desc',
     limit: 10,
   }).catch(() => []);

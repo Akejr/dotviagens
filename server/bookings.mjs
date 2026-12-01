@@ -24,7 +24,8 @@ const PAYMENT_ID = /^[A-Za-z0-9-]{8,64}$/;
 const knownCharges = row => [row.wiza_payment_id, ...(row.wiza_previous_ids || [])].filter(Boolean);
 const MIN_KZ = 100;
 // v2 quotes carry the DOT fee; older tokens (v1, without fee) must be refreshed.
-const QUOTE_VERSION = 2;
+// 3: prices in euros (server/currency.mjs); quotes made in reais are refused.
+const QUOTE_VERSION = 3;
 const WINDOW_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 const BOOKINGS_PER_HOUR = 10;

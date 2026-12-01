@@ -5,6 +5,7 @@
 
 import { HttpError } from './http.mjs';
 import { base64url, fromBase64url, hmacHex, timingSafeEqual } from './crypto.mjs';
+import { PRICE_CURRENCY } from './currency.mjs';
 
 export const OFFER_MAX_AGE_MS = 30 * 60 * 1000;
 export const QUOTE_TTL_MS = 15 * 60 * 1000;
@@ -115,7 +116,7 @@ export async function verifyItinerary(secret, itinerary, { now = Date.now() } = 
     invalid();
   }
   const final = roundTrip ? inbound.offer : outbound.offer;
-  if (!(final.amount > 0) || final.currency !== 'BRL') invalid();
+  if (!(final.amount > 0) || final.currency !== PRICE_CURRENCY) invalid(); // An offer searched in another currency (before the switch) cannot be bought.
   return { roundTrip, outbound, inbound, query: outbound.query, priceBrl: final.amount };
 }
 

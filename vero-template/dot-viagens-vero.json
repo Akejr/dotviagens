@@ -1,0 +1,344 @@
+{
+  "format": "vero-template",
+  "schemaVersion": 2,
+  "id": "local/dot-viagens",
+  "version": 1,
+  "name": "dot-viagens",
+  "template": {
+    "version": 2,
+    "theme": {
+      "colors": {
+        "background": "#FFFFFF",
+        "foreground": "#111111",
+        "brand": "#C2410C",
+        "accent": "#EF5900",
+        "ink": "#262820",
+        "cream": "#FAF9F6",
+        "line": "#E8E9E3",
+        "muted": "#5C6058"
+      },
+      "fonts": {},
+      "styles": {
+        "label": {
+          "size": 7,
+          "weight": 700,
+          "uppercase": true,
+          "letterSpacing": 0.4,
+          "color": "#71717a",
+          "marginBottom": 4
+        },
+        "tableHeader": {
+          "size": 7.5,
+          "weight": 700,
+          "color": "#52525b",
+          "paddingX": 6,
+          "paddingY": 6,
+          "borderBottom": {
+            "width": 0.75,
+            "color": "#d4d4d8"
+          }
+        },
+        "tableRow": {
+          "paddingX": 6,
+          "paddingY": 6,
+          "borderBottom": {
+            "width": 0.5,
+            "color": "#e4e4e7"
+          }
+        },
+        "details": {
+          "size": 7,
+          "color": "#71717a",
+          "marginTop": 2
+        },
+        "body": {
+          "size": 7.5,
+          "color": "ink"
+        }
+      }
+    },
+    "page": {
+      "background": "#ffffff",
+      "marginX": 36,
+      "marginTop": 30
+    },
+    "body": [
+      {
+        "type": "divider",
+        "width": 3,
+        "color": "accent"
+      },
+      {
+        "type": "row",
+        "children": [
+          {
+            "type": "logo",
+            "height": 36
+          },
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "documentTitle",
+                "style": {
+                  "size": 18,
+                  "weight": 700,
+                  "uppercase": true,
+                  "color": "brand"
+                }
+              },
+              {
+                "type": "documentNumber",
+                "style": {
+                  "marginTop": 3,
+                  "size": 10.5,
+                  "weight": 600
+                }
+              },
+              {
+                "type": "documentDate",
+                "style": {
+                  "marginTop": 3,
+                  "color": "muted"
+                }
+              }
+            ],
+            "style": {
+              "alignItems": "end"
+            }
+          }
+        ],
+        "style": {
+          "alignItems": "start",
+          "justify": "between"
+        }
+      },
+      {
+        "type": "row",
+        "children": [
+          {
+            "type": "statusBadge",
+            "style": {
+              "size": 6.75,
+              "weight": 700,
+              "uppercase": true,
+              "color": "brand"
+            }
+          },
+          {
+            "type": "copyLabel",
+            "style": {
+              "size": 6.75,
+              "weight": 600,
+              "uppercase": true,
+              "color": "muted"
+            }
+          }
+        ],
+        "style": {
+          "marginTop": 18,
+          "alignItems": "center",
+          "justify": "between"
+        }
+      },
+      {
+        "type": "row",
+        "children": [
+          {
+            "type": "party",
+            "role": "customer",
+            "labelStyle": {
+              "marginBottom": 3,
+              "size": 6,
+              "weight": 700,
+              "uppercase": true,
+              "color": "brand",
+              "letterSpacing": 0.3
+            },
+            "nameStyle": {
+              "size": 10.5,
+              "weight": 700
+            },
+            "style": {
+              "flex": 1,
+              "background": "cream",
+              "padding": 12,
+              "radius": 6,
+              "border": {
+                "width": 0.75,
+                "color": "line"
+              }
+            }
+          },
+          {
+            "type": "party",
+            "role": "issuer",
+            "labelStyle": {
+              "marginBottom": 3,
+              "size": 6,
+              "weight": 700,
+              "uppercase": true,
+              "color": "brand",
+              "letterSpacing": 0.3
+            },
+            "nameStyle": {
+              "size": 10.5,
+              "weight": 700
+            },
+            "style": {
+              "flex": 1,
+              "padding": 12
+            }
+          }
+        ],
+        "style": {
+          "marginTop": 9,
+          "gap": 12
+        }
+      },
+      {
+        "type": "items",
+        "headerStyle": {
+          "background": "ink",
+          "paddingX": 6,
+          "paddingY": 6,
+          "color": "#ffffff",
+          "weight": 600,
+          "uppercase": true,
+          "size": 6,
+          "letterSpacing": 0.3
+        },
+        "rowStyle": {
+          "paddingX": 6,
+          "paddingY": 6,
+          "borderBottom": {
+            "width": 0.75,
+            "color": "line"
+          }
+        },
+        "zebra": "cream",
+        "detailsStyle": {
+          "color": "muted",
+          "size": 6
+        },
+        "style": {
+          "marginTop": 18
+        }
+      },
+      {
+        "type": "row",
+        "children": [
+          {
+            "type": "stack",
+            "children": [
+              {
+                "type": "amountInWords",
+                "labelStyle": {
+                  "weight": 700,
+                  "uppercase": true,
+                  "size": 6,
+                  "color": "brand",
+                  "letterSpacing": 0.3
+                },
+                "style": {
+                  "color": "muted"
+                }
+              },
+              {
+                "type": "payment",
+                "labelStyle": {
+                  "weight": 700,
+                  "uppercase": true,
+                  "size": 6,
+                  "color": "brand",
+                  "letterSpacing": 0.3
+                },
+                "style": {
+                  "marginTop": 9
+                }
+              },
+              {
+                "type": "notes",
+                "labelStyle": {
+                  "weight": 700,
+                  "uppercase": true,
+                  "size": 6,
+                  "color": "brand",
+                  "letterSpacing": 0.3
+                },
+                "style": {
+                  "marginTop": 9
+                }
+              }
+            ],
+            "style": {
+              "flex": 1
+            }
+          },
+          {
+            "type": "totals",
+            "totalStyle": {
+              "size": 13.5,
+              "weight": 700
+            },
+            "rowRule": "line",
+            "totalBackground": "brand",
+            "totalColor": "#ffffff",
+            "style": {
+              "width": "50%"
+            }
+          }
+        ],
+        "style": {
+          "marginTop": 15,
+          "alignItems": "start",
+          "justify": "between",
+          "gap": 18
+        }
+      },
+      {
+        "type": "spacer",
+        "size": 12
+      },
+      {
+        "type": "text",
+        "text": "Obrigado por viajar com a DOT.",
+        "style": {
+          "size": 9,
+          "weight": 700,
+          "color": "brand"
+        }
+      },
+      {
+        "type": "bank",
+        "labelStyle": {
+          "weight": 700,
+          "uppercase": true,
+          "size": 6,
+          "color": "brand",
+          "letterSpacing": 0.3
+        },
+        "style": {
+          "marginTop": 9
+        }
+      },
+      {
+        "type": "fiscal",
+        "style": {
+          "marginTop": 12,
+          "size": 6,
+          "color": "muted"
+        }
+      },
+      {
+        "type": "pageNumber",
+        "style": {
+          "marginTop": 6,
+          "align": "right",
+          "size": 6,
+          "color": "muted"
+        }
+      }
+    ]
+  }
+}
