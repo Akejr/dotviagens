@@ -309,7 +309,14 @@ export function ticketFromBooking(booking) {
     issuedAt: dateOfIssue(booking.ticketed_at),
   };
 }
-const fromTo = t => `${t.legs[0]?.from || ''} → ${t.legs.at(-1)?.to || ''}`;
+// "Buenos Aires ⇄ Luanda" for a round trip (the destination is the last flight of the outbound), "Luanda → Lisboa" one way.
+const fromTo = t => {
+  const outbound = t.legs.filter(leg => leg.direction !== 'Volta');
+  const round = t.legs.some(leg => leg.direction === 'Volta');
+  const from = t.legs[0]?.from || '';
+  const to = (outbound.length ? outbound : t.legs).at(-1)?.to || '';
+  return `${city(from)} ${round ? '⇄' : '→'} ${city(to)}`;
+};
 const sizeOf = text => (text ? ` · ${text}` : '');
 const bagLines = t => [
   t.checkedPieces ? { n: t.checkedPieces, name: t.checkedPieces === 1 ? 'Mala de porão' : 'Malas de porão', note: `até ${t.checkedKg} kg${t.checkedPieces > 1 ? ' cada' : ''}` } : null,
