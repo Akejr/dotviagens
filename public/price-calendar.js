@@ -55,6 +55,7 @@ export function loadPricing() {
     .then(data => ({
       rate: Number(data?.rate) > 0 ? Number(data.rate) : null,
       markupBp: Number.isInteger(data?.markupBp) ? data.markupBp : FALLBACK_MARKUP_BP,
+      special: Array.isArray(data?.special) ? data.special : [],
       promo: Array.isArray(data?.promo?.tiers) ? { label: String(data.promo.label || 'Promoção'), tiers: data.promo.tiers } : null,
     }));
   return pricingTask;

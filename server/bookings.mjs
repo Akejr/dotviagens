@@ -8,6 +8,7 @@ import { requireUser, secret } from './auth.mjs';
 import { verifyItinerary, makeQuote, readQuote, QUOTE_TTL_MS } from './offers.mjs';
 import { currentRate, currentMarkup, priceAoa } from './rates.mjs';
 import { withPromo, promoInfo } from './promo.mjs';
+import { specialKz } from './special-fares.mjs';
 import { validatePassengers } from './passengers.mjs';
 import { isGroup } from './places.mjs';
 import { hasWiza, createCharge, paymentStatus, transactionInfo, wizaMessage } from './wiza.mjs';
@@ -78,7 +79,10 @@ async function priceFor(env, deps, verified) {
   // withPromo: the campaign discount (server/promo.mjs); without a campaign amountAoa is unchanged.
   const price = withPromo(priceAoa(verified.priceBrl, rate.rate, markup.markupBp));
   if (price.amountAoa < MIN_KZ) throw new HttpError(400, 'Valor demasiado baixo para pagamento.', 'AMOUNT_TOO_LOW');
-  return { rate, ...price };
+  // A price agreed for this exact trip (server/special-fares.mjs) replaces the normal one.
+  const special = specialKz({ query: verified.query, outbound: verified.outbound.offer, inbound: verified.inbound?.offer ?? null }, verified.priceBrl, rate.rate);
+  if (special) return { rate, ...price, feeAoa: special.amountAoa - price.baseAoa, amountAoa: special.amountAoa, fullAoa: special.amountAoa, discountAoa: 0, special: special.id };
+  return { rate, ...price, special: null };
 }
 
 function parseInvoice(invoice) {
@@ -148,10 +152,10 @@ export async function quote(request, env, ctx, deps) {
   const body = await readJson(request, 200000);
   const key = offerSecret(env);
   const verified = await verifyItinerary(key, body.itinerary);
-  const { rate, baseAoa, feeAoa, amountAoa, fullAoa, discountAoa, markupBp } = await priceFor(env, deps, verified);
+  const { rate, baseAoa, feeAoa, amountAoa, fullAoa, discountAoa, markupBp, special } = await priceFor(env, deps, verified);
   const expiresAt = Date.now() + QUOTE_TTL_MS;
   const quoteToken = await makeQuote(key, {
-    v: QUOTE_VERSION, h: await itineraryKey(body.itinerary), priceBrl: verified.priceBrl, rate: rate.rate, baseAoa, feeAoa, amountAoa, fullAoa, discountAoa, markupBp, exp: expiresAt,
+    v: QUOTE_VERSION, h: await itineraryKey(body.itinerary), priceBrl: verified.priceBrl, rate: rate.rate, baseAoa, feeAoa, amountAoa, fullAoa, discountAoa, markupBp, special, exp: expiresAt,
   });
   // The customer sees only the final total; the breakdown stays in the signed token and the admin.
   return json({
@@ -269,6 +273,7 @@ export async function createBooking(request, env, ctx, deps) {
       inbound: verified.inbound?.stored ?? null,
       query: q,
       searchedAt: { outbound: verified.outbound.searchedAt, inbound: verified.inbound?.searchedAt ?? null },
+      ...(quoted.special ? { special: quoted.special } : {}),
       ...(quoted.discountAoa > 0 ? { promo: { label: promoInfo()?.label || 'Promoção', fullAoa: quoted.fullAoa, discountAoa: quoted.discountAoa } } : {}),
     },
     price_brl: verified.priceBrl,

@@ -6,6 +6,7 @@
 import { json } from './http.mjs';
 import { db, hasSupabase } from './supabase.mjs';
 import { promoInfo } from './promo.mjs';
+import { activeFares } from './special-fares.mjs';
 import { PRICE_CURRENCY, currencySince, forgetCurrency } from './currency.mjs';
 
 // Fee used until the admin sets one (and if the setting cannot be read): 1100 bp = 11%.
@@ -87,6 +88,8 @@ export async function rateEndpoint(request, env, ctx, deps) {
     markupBp: markup.markupBp,
     // Black Friday: the bands the pages use to show the old price and the tag (null when it is off).
     promo: promoInfo(),
+    // Prices agreed for one exact trip (server/special-fares.mjs), shown by the results page.
+    special: activeFares(),
     effectiveDate: value?.effectiveDate ?? null,
     updatedAt: value?.updatedAt ?? null,
   }, 200, { 'Cache-Control': 'public, max-age=60' });
